@@ -2,11 +2,12 @@
   "name": "project-favicon",
   "displayName": "Project Favicon",
   "description": "See which project each VS Code window is: its favicon, or an image or emoji you pick, by the tabs or in the title bar.",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "publisher": "nikma",
   "license": "MIT",
   "icon": "icon.png",
   "homepage": "https://nikma.xyz",
+  "sponsor": { "url": "https://nikma.xyz/donate/" },
   "repository": { "type": "git", "url": "https://github.com/lewandowski1/VS-Code-Project-Favicon.git" },
   "categories": [
     "Other"

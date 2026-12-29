@@ -53,7 +53,13 @@ To undo it, run **Project Favicon: Take the Line Out of VS Code**. Do that befor
 
 The toolbar can only show pictures that `package.json` names, so there are 60 buttons there (`projectFavicon.slot1` to `slot60`), each with a file of its own in `slots/`. Every window takes one and only shows that one.
 
-To build it: `npx @vscode/vsce package`. To install the result: `code --install-extension project-favicon-1.1.0.vsix`.
+To build it: `npx @vscode/vsce package`. To install the result: `code --install-extension project-favicon-1.1.1.vsix`.
+
+## Links
+
+- [Support the creator](https://nikma.xyz/donate/)
+- [nikma.xyz](https://nikma.xyz), with my other extensions
+- [@xnikma on X](https://x.com/xnikma), for questions and ideas
 
 ## License
 

@@ -18,6 +18,7 @@ const EMOJIS = require('./emojis');
 
 const TAB = 'projectFavicon';
 const SLOTS = 60; // as many as package.json has
+const LINKS = { donate: 'https://nikma.xyz/donate/', website: 'https://nikma.xyz' };
 const LARGEST = 3 * 1024 * 1024; // of a picture, in bytes: it ends up 16 pixels wide
 
 let context;
@@ -260,11 +261,14 @@ function page(svg) {
   img { width: 112px; height: 112px; }
   h1 { margin: 0; font-size: 26px; font-weight: 600; }
   p { display: flex; gap: 8px; margin: 6px 0 0; }
-  a { padding: 6px 14px; border-radius: 4px; background: var(--vscode-button-background); color: var(--vscode-button-foreground); text-decoration: none; }
-  a + a { background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
+  p a { padding: 6px 14px; border-radius: 4px; background: var(--vscode-button-background); color: var(--vscode-button-foreground); text-decoration: none; }
+  p a + a { background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
+  footer { display: flex; gap: 16px; margin-top: 14px; font-size: 12px; }
+  footer a { color: var(--vscode-textLink-foreground); }
 </style></head><body>
 <img alt="" src="data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}"><h1>${name}</h1>
 <p><a href="command:projectFavicon.change">Change icon</a><a href="command:projectFavicon.where">Where to show it</a></p>
+<footer><a href="${LINKS.donate}">Support the creator</a><a href="${LINKS.website}">Visit creator website</a></footer>
 </body></html>`;
 }
 
@@ -351,6 +355,7 @@ async function pick(picked) {
 // ---------- choosing another ----------
 
 const line = (label) => ({ label, kind: vscode.QuickPickItemKind.Separator });
+const visit = (url) => vscode.env.openExternal(vscode.Uri.parse(url));
 
 async function change() {
   const found = (await findIcons().catch(() => [])).slice(0, 8);
@@ -373,6 +378,9 @@ async function change() {
     { label: '$(layout) Where to show it…', run: pickWhere },
     ...(inTitleBar() ? [{ label: '$(text-size) Size…', description: `${settings().get('size')} pixels`, run: pickSize }] : []),
     { label: '$(circle-slash) No icon in this project', description: at?.kind === 'none' ? '✓' : '', run: () => pick({ kind: 'none' }) },
+    line(''),
+    { label: '$(heart) Support the creator', run: () => visit(LINKS.donate) },
+    { label: '$(globe) Visit creator website', run: () => visit(LINKS.website) },
   ];
   const picked = await vscode.window.showQuickPick(items, { title: `Icon for ${project.name}`, placeHolder: 'Pick an icon for this project', matchOnDescription: true });
   await picked?.run();
