@@ -1,8 +1,8 @@
 {
   "name": "project-favicon",
   "displayName": "Project Favicon",
-  "description": "See which project each VS Code window is: its favicon, or an image or emoji you pick, by the tabs or in the title bar.",
-  "version": "1.1.1",
+  "description": "See which project each VS Code window is: its favicon, or an image or emoji you pick, by the tabs, in the title bar or at the side.",
+  "version": "1.2.0",
   "publisher": "nikma",
   "license": "MIT",
   "icon": "icon.png",
@@ -40,8 +40,7 @@
   "contributes": {
     "commands": [
       { "command": "projectFavicon.change", "title": "Change Icon…", "category": "Project Favicon" },
-      { "command": "projectFavicon.where", "title": "Where to Show It…", "category": "Project Favicon" },
-      { "command": "projectFavicon.size", "title": "Size in the Title Bar…", "category": "Project Favicon" },
+      { "command": "projectFavicon.where", "title": "Settings (Where to Show It, Size)", "category": "Project Favicon" },
       { "command": "projectFavicon.takeOut", "title": "Take the Line Out of VS Code", "category": "Project Favicon" },
       { "command": "projectFavicon.slot1", "title": "Project icon (click to change)", "icon": "slots/1.svg" },
       { "command": "projectFavicon.slot2", "title": "Project icon (click to change)", "icon": "slots/2.svg" },
@@ -241,7 +240,10 @@
             "toolbar",
             "logo",
             "beside",
-            "name"
+            "name",
+            "sideTop",
+            "sideBottom",
+            "explorer"
           ],
           "enumDescriptions": [
             "In front of the tabs, and in the toolbar at their right.",
@@ -249,12 +251,15 @@
             "In the toolbar at the right of the tabs.",
             "In the title bar, instead of the VS Code logo. This adds a line to a file of VS Code: you're asked first.",
             "In the title bar, beside the VS Code logo. This adds a line to a file of VS Code: you're asked first.",
-            "In the title bar, beside the project's name. This adds a line to a file of VS Code: you're asked first."
+            "In the title bar, beside the project's name. This adds a line to a file of VS Code: you're asked first.",
+            "At the side, above the other icons. This adds a line to a file of VS Code: you're asked first.",
+            "At the side, below the other icons. This adds a line to a file of VS Code: you're asked first.",
+            "At the side, instead of the Explorer icon, which still opens the Explorer. This adds a line to a file of VS Code: you're asked first."
           ],
           "default": "both",
           "scope": "application",
           "order": 1,
-          "description": "Where the project's icon shows."
+          "markdownDescription": "Where the project's icon shows.\n\n[Pick it from pictures](command:projectFavicon.where)"
         },
         "projectFavicon.size": {
           "type": "integer",
@@ -263,7 +268,7 @@
           "maximum": 32,
           "scope": "application",
           "order": 2,
-          "description": "Size of the icon in the title bar, in pixels. Beside the project's name it's 22 at most. By the tabs, VS Code sets the size."
+          "description": "Size of the icon in the title bar or at the side, in pixels. Beside the project's name it's 22 at most. By the tabs, VS Code sets the size."
         }
       }
     },

@@ -1,5 +1,5 @@
-// The icon in the title bar: in place of the VS Code logo, beside it, or beside the project's name. An
-// extension can't put a picture there, so this adds one line to the page VS Code draws its window with
+// The icon in the title bar (in place of the VS Code logo, beside it, or beside the project's name) or at
+// the side (above or below the icons there, or in place of the Explorer's). An extension can't put a picture there, so this adds one line to the page VS Code draws its window with
 // (workbench.html): it loads the style sheet written here. That happens only after the user says yes, and an
 // update of VS Code takes the line out again.
 //
@@ -11,7 +11,8 @@ const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
 
-const PLACES = ['logo', 'beside', 'name'];
+const SIDES = ['sideTop', 'sideBottom', 'explorer'];
+const PLACES = ['logo', 'beside', 'name', ...SIDES];
 const SIZES = { least: 12, most: 32, usual: 18 };
 const LINE = /[ \t]*<!-- Project Favicon -->.*?<!-- \/Project Favicon -->\r?\n?/gs;
 
@@ -37,6 +38,8 @@ function sheet(folder, slots) {
   const logo = '.part.titlebar .titlebar-left > .window-appicon:not(.codicon)';
   const names = ['.part.titlebar .command-center .search-label', '.part.titlebar .window-title:not(:has(.command-center))'];
   const picture = 'var(--project-favicon) center / contain no-repeat';
+  const side = '.part.activitybar > .content';
+  const sideWidth = 'var(--activity-bar-width, 48px)';
   const rules = [
     `.part.statusbar [id^="nikma.project-favicon."] { display: none !important; }`,
     ...Array.from({ length: slots }, (_, i) => `${when(`icon${i + 1}`)} { --project-favicon: url("${address(path.join(folder, `${i + 1}.svg`))}"); }`),
@@ -46,16 +49,24 @@ function sheet(folder, slots) {
     `${when('beside')} ${logo}::after { content: ""; position: absolute; top: 0; bottom: 0; left: 33px; width: var(--project-favicon-size); background: ${picture}; }`,
     // The box around the name is 22 pixels high.
     `${names.map((name) => `${when('name')} ${name}::before`).join(', ')} { content: ""; display: inline-block; width: min(var(--project-favicon-size), 22px); height: min(var(--project-favicon-size), 22px); margin: -3px 6px 0 0; vertical-align: middle; background: ${picture}; }`,
+    // As high as the other icons there. In a window too low for all of them it's this one that shrinks,
+    // because VS Code doesn't count on it.
+    `${when('sideTop')} ${side}::before, ${when('sideBottom')} ${side}::after { content: ""; box-sizing: border-box; flex: 0 1 max(var(--activity-bar-action-height, 48px), calc(var(--project-favicon-size) + 8px)); min-height: 0; width: ${sideWidth}; padding: 0 max(4px, calc((${sideWidth} - var(--project-favicon-size)) / 2)); background: ${picture} content-box; }`,
+    `${when('sideTop')} ${side} > *, ${when('sideBottom')} ${side} > * { flex-shrink: 0; }`,
+    // Only its picture: it's still the Explorer's button.
+    `${when('explorer')} ${side} .action-label.codicon-explorer-view-icon::before { content: "" !important; width: min(var(--project-favicon-size), calc(${sideWidth} - 8px)); height: min(var(--project-favicon-size), calc(${sideWidth} - 8px)); background: ${picture}; }`,
   ];
   return `/* Written by the Project Favicon extension. */\n${rules.join('\n')}\n`;
 }
 
+// Says whether it's another one than before.
 function writeSheet(folder, slots) {
   const file = path.join(folder, 'titlebar.css');
   const text = sheet(folder, slots);
   fs.mkdirSync(folder, { recursive: true });
-  if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== text) fs.writeFileSync(file, text);
-  return file;
+  if (fs.existsSync(file) && fs.readFileSync(file, 'utf8') === text) return false;
+  fs.writeFileSync(file, text);
+  return true;
 }
 
 // ---------- VS Code's page ----------
@@ -77,14 +88,14 @@ async function replacePage(text, folder) {
   const asAdmin = `Start-Process powershell -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile','-EncodedCommand','${encoded(copy)}'`;
   await new Promise((resolve) => execFile('powershell', ['-NoProfile', '-EncodedCommand', encoded(asAdmin)], { windowsHide: true }, resolve));
   fs.rmSync(ready, { force: true });
-  if (fs.readFileSync(page(), 'utf8') !== text) throw new Error("Windows didn't allow the change.");
+  if (fs.readFileSync(page(), 'utf8') !== text) throw Object.assign(new Error("Windows didn't get your permission."), { denied: true });
 }
 
 async function add(folder, slots) {
-  const file = writeSheet(folder, slots);
+  writeSheet(folder, slots);
   const text = fs.readFileSync(page(), 'utf8').replace(LINE, '');
-  const line = `\t\t<!-- Project Favicon --><link rel="stylesheet" href="${address(file)}"><!-- /Project Favicon -->\n`;
-  if (!/^[ \t]*<\/head>/m.test(text)) throw new Error("This version of VS Code is built differently, so the icon can't go in its title bar.");
+  const line = `\t\t<!-- Project Favicon --><link rel="stylesheet" href="${address(path.join(folder, 'titlebar.css'))}"><!-- /Project Favicon -->\n`;
+  if (!/^[ \t]*<\/head>/m.test(text)) throw new Error("This version of VS Code is built differently, so the icon can't go there.");
   await replacePage(text.replace(/^[ \t]*<\/head>/m, (end) => line + end), folder);
 }
 
@@ -103,7 +114,7 @@ function show(folder, slot, svg, place, size) {
   const old = items;
   items = names.map((name) => {
     const item = vscode.window.createStatusBarItem(name, vscode.StatusBarAlignment.Right, -10000);
-    item.name = 'Project Favicon in the title bar';
+    item.name = 'Project Favicon in the title bar or at the side';
     item.text = '';
     item.show();
     return item;
@@ -111,4 +122,4 @@ function show(folder, slot, svg, place, size) {
   for (const item of old) item.dispose();
 }
 
-module.exports = { PLACES, SIZES, possible, added, add, remove, writeSheet, show };
+module.exports = { PLACES, SIDES, SIZES, possible, added, add, remove, writeSheet, show };
