@@ -5,6 +5,7 @@
 //  - the toolbar at the right of the tab bar: a button. Its picture has to be a file named in
 //    package.json, so there are a number of buttons there, each window takes one of them for itself, and
 //    only that one shows ("slots").
+// The title bar takes a change to VS Code itself, for those who want it: see titlebar.js.
 // What's picked is kept in VS Code's own storage for the project, so nothing is written in the project.
 const vscode = require('vscode');
 const fs = require('fs');
@@ -12,6 +13,7 @@ const path = require('path');
 const { createHash } = require('crypto');
 const { GLOB, SKIP, ENDINGS, rank, declaredIn } = require('./find');
 const { fromFile, fromEmoji, fromName, letterOf } = require('./pictures');
+const titlebar = require('./titlebar');
 const EMOJIS = require('./emojis');
 
 const TAB = 'projectFavicon';
@@ -22,6 +24,7 @@ let context;
 let project; // { key, name, folder }
 let panel = null; // the tab's page, while this copy of the extension has hold of it
 let waiting = false; // for something to be opened, to put the tab in front of
+let titled = false; // whether this window can show it in the title bar: the line was there when it opened
 
 const run = (command, ...args) => vscode.commands.executeCommand(command, ...args);
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -130,9 +133,112 @@ function takeSlot(svg) {
   return slot;
 }
 
-async function showInToolbar(svg) {
-  const slot = svg ? takeSlot(svg) : 0;
-  if (slot) used.add(slot);
+// ---------- in the title bar ----------
+
+const settings = () => vscode.workspace.getConfiguration('projectFavicon');
+const inTitleBar = () => titlebar.PLACES.includes(settings().get('show'));
+const titleFolder = () => path.join(context.globalStorageUri.fsPath, 'titlebar');
+const setPlace = (place) => settings().update('show', place, vscode.ConfigurationTarget.Global); // show() follows
+
+const ADD = 'Add the line';
+const EXPLAINED = [
+  "An extension can't put a picture in the title bar. So this adds one line to VS Code's own files, which Microsoft doesn't support:",
+  '',
+  ...(process.platform === 'win32' ? ['• Windows may ask for your permission.'] : []),
+  '• VS Code will say that its installation “appears to be corrupt”. It works as before: click the gear on that message and choose Don’t Show Again.',
+  '• When VS Code updates, the line is gone. You’ll be asked whether to add it again.',
+  '',
+  'You can take it out at any time with the command “Project Favicon: Take the Line Out of VS Code”.',
+].join('\n');
+
+const reload = async (why) => {
+  const now = await vscode.window.showInformationMessage(`${why} Loading a window again stops what runs in it, like a terminal or a chat that is answering.`, 'Reload This Window');
+  if (now) await run('workbench.action.reloadWindow');
+};
+
+let asking = false;
+// Gets the title bar ready, when that's where the icon should be and it isn't there yet. Only one window
+// asks: the one the place was picked in (`here`), or else the one in front. After "no", not until VS Code is
+// another version, or the user picks a place again.
+async function readyTitleBar({ picked = false, here = false } = {}) {
+  if (asking || titled || !inTitleBar() || !(here || vscode.window.state.focused)) return;
+  asking = true;
+  try {
+    if (!titlebar.possible()) {
+      vscode.window.showWarningMessage("Project Favicon can't use the title bar here. The icon is in the toolbar at the right of the tabs instead.");
+      return await setPlace('toolbar');
+    }
+    if (titlebar.added()) {
+      if (picked) await reload('The icon shows in the title bar once this window is loaded again.');
+      return;
+    }
+    const again = context.globalState.get('title.added');
+    if (!picked && (!again || context.globalState.get('title.no') === vscode.version)) return;
+    const yes = picked
+      ? await vscode.window.showWarningMessage('Show the icon in the title bar?', { modal: true, detail: EXPLAINED }, ADD)
+      : await vscode.window.showInformationMessage('VS Code was updated, which took the project icon out of the title bar. Put it back? Windows may ask for your permission.', 'Put It Back', 'Use the Toolbar');
+    if (yes === 'Use the Toolbar') return await setPlace('toolbar');
+    if (!yes) {
+      await context.globalState.update('title.no', vscode.version);
+      return;
+    }
+    await titlebar.add(titleFolder(), SLOTS);
+    await context.globalState.update('title.added', true);
+    await context.globalState.update('title.no', undefined);
+    await reload('Done. The icon shows in the title bar of each window once that window is loaded again.');
+  } catch (err) {
+    vscode.window.showErrorMessage(`Project Favicon: the title bar wasn't changed. ${err.message}`);
+  } finally {
+    asking = false;
+  }
+}
+
+async function takeOut() {
+  try {
+    if (!titlebar.added()) return vscode.window.showInformationMessage("Project Favicon hasn't changed anything in VS Code's files.");
+    await titlebar.remove(titleFolder());
+    await context.globalState.update('title.added', undefined);
+    if (inTitleBar()) await setPlace('toolbar');
+    vscode.window.showInformationMessage("The line is out of VS Code's files again.");
+  } catch (err) {
+    vscode.window.showErrorMessage(`Project Favicon: the line is still there. ${err.message}`);
+  }
+}
+
+const SIZE_NAMES = { 14: 'Small', 18: 'Medium', 22: 'Large', 26: 'Larger', 30: 'Largest' };
+async function pickSize() {
+  const now = settings().get('size');
+  const items = Object.entries(SIZE_NAMES).map(([size, label]) => ({ size: +size, label, description: `${size} pixels${+size === now ? '  ✓' : ''}` }));
+  const list = vscode.window.createQuickPick();
+  list.title = 'Size of the icon in the title bar';
+  list.placeholder = `Or type a number from ${titlebar.SIZES.least} to ${titlebar.SIZES.most}`;
+  list.items = items;
+  list.activeItems = items.filter((item) => item.size === now);
+  const set = (size) => settings().update('size', size, vscode.ConfigurationTarget.Global);
+  let kept = false;
+  // Each one shows while it's looked at.
+  list.onDidChangeActive(([item]) => item && titled && inTitleBar() && preview(item.size));
+  list.onDidChangeValue((value) => {
+    const size = /^\d+$/.test(value.trim()) ? +value : 0;
+    const fits = size >= titlebar.SIZES.least && size <= titlebar.SIZES.most;
+    list.items = fits ? [{ size, label: `${size} pixels`, alwaysShow: true }] : items;
+  });
+  list.onDidAccept(async () => {
+    const [item] = list.selectedItems;
+    kept = !!item;
+    list.hide();
+    if (item) await set(item.size);
+  });
+  list.onDidHide(() => {
+    list.dispose();
+    if (!kept) show();
+  });
+  list.show();
+}
+
+// ---------- the slot ----------
+
+async function showInToolbar(slot) {
   await run('setContext', 'projectFavicon.slot', slot);
 }
 
@@ -219,13 +325,20 @@ async function openTab(svg, file) {
 // ---------- showing it ----------
 
 let last = Promise.resolve();
+let preview = () => {}; // shows what's in the title bar in another size for now
 // One at a time, in the order asked.
 function show() {
   last = last.then(async () => {
     const svg = await icon();
-    const where = vscode.workspace.getConfiguration('projectFavicon').get('show');
-    await showInToolbar(where === 'tab' ? null : svg);
-    await showInTab(where === 'toolbar' ? null : svg);
+    const where = settings().get('show');
+    const slot = svg && where !== 'tab' ? takeSlot(svg) : 0;
+    if (slot) used.add(slot);
+    // Until the title bar is ready, the toolbar has it.
+    const title = inTitleBar() && titled;
+    preview = (size) => titlebar.show(titleFolder(), title ? slot : 0, svg, where, size);
+    preview(settings().get('size'));
+    await showInToolbar(title ? 0 : slot);
+    await showInTab(where === 'both' || where === 'tab' ? svg : null);
   }).catch((err) => console.error('Project Favicon:', err));
   return last;
 }
@@ -258,6 +371,7 @@ async function change() {
     { label: `$(symbol-text) The letter ${letterOf(project.name)}`, description: at?.kind === 'letter' ? '✓' : 'On a colour of its own', run: () => pick({ kind: 'letter' }) },
     line(''),
     { label: '$(layout) Where to show it…', run: pickWhere },
+    ...(inTitleBar() ? [{ label: '$(text-size) Size…', description: `${settings().get('size')} pixels`, run: pickSize }] : []),
     { label: '$(circle-slash) No icon in this project', description: at?.kind === 'none' ? '✓' : '', run: () => pick({ kind: 'none' }) },
   ];
   const picked = await vscode.window.showQuickPick(items, { title: `Icon for ${project.name}`, placeHolder: 'Pick an icon for this project', matchOnDescription: true });
@@ -303,15 +417,21 @@ function pickEmoji() {
 }
 
 async function pickWhere() {
-  const config = vscode.workspace.getConfiguration('projectFavicon');
-  const now = config.get('show');
+  const now = settings().get('show');
   const items = [
-    { value: 'both', label: 'Both', description: 'In front of the tabs, and in the toolbar at their right' },
+    line('In the title bar (changes a file of VS Code, asks first)'),
+    { value: 'logo', label: 'Instead of the VS Code logo' },
+    { value: 'beside', label: 'Beside the VS Code logo' },
+    { value: 'name', label: "Beside the project's name" },
+    line('By the tabs'),
     { value: 'tab', label: 'In front of the tabs', description: 'A small pinned tab' },
-    { value: 'toolbar', label: 'In the toolbar', description: 'At the top right, no extra tab' },
-  ].map((item) => ({ ...item, description: item.description + (item.value === now ? '  ✓' : '') }));
+    { value: 'toolbar', label: 'In the toolbar', description: 'At the right of the tabs' },
+    { value: 'both', label: 'Both' },
+  ].map((item) => (item.value === now ? { ...item, description: [item.description, '✓'].filter(Boolean).join('  ') } : item));
   const picked = await vscode.window.showQuickPick(items, { title: 'Where to show project icons', placeHolder: 'For all projects' });
-  if (picked) await config.update('show', picked.value, vscode.ConfigurationTarget.Global); // show() follows
+  if (!picked) return;
+  if (picked.value !== now) await setPlace(picked.value);
+  await readyTitleBar({ picked: true, here: true });
 }
 
 // ---------- starting ----------
@@ -327,11 +447,21 @@ exports.activate = async (extension) => {
     folder,
   };
 
+  titled = titlebar.possible() && !!titlebar.added();
+  if (titled) titlebar.writeSheet(titleFolder(), SLOTS);
+
   context.subscriptions.push(
     vscode.commands.registerCommand('projectFavicon.change', change),
     vscode.commands.registerCommand('projectFavicon.where', pickWhere),
+    vscode.commands.registerCommand('projectFavicon.size', pickSize),
+    vscode.commands.registerCommand('projectFavicon.takeOut', takeOut),
     ...Array.from({ length: SLOTS }, (_, i) => vscode.commands.registerCommand(`projectFavicon.slot${i + 1}`, change)),
-    vscode.workspace.onDidChangeConfiguration((e) => e.affectsConfiguration('projectFavicon') && show()),
+    vscode.workspace.onDidChangeConfiguration(async (e) => {
+      if (!e.affectsConfiguration('projectFavicon')) return;
+      await show();
+      if (e.affectsConfiguration('projectFavicon.show')) await readyTitleBar({ picked: true });
+    }),
+    vscode.window.onDidChangeWindowState((state) => state.focused && readyTitleBar()),
     vscode.window.tabGroups.onDidChangeTabs((e) => {
       if (!waiting || !e.opened.length) return;
       waiting = false;
@@ -345,4 +475,5 @@ exports.activate = async (extension) => {
     }),
   );
   await show();
+  readyTitleBar();
 };

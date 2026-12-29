@@ -6,20 +6,38 @@ It finds the project's favicon by itself. Without one, you get the project's fir
 
 ## Use
 
-The icon is in front of the tabs, as a small pinned tab, and in the toolbar at the right of the tabs. Click the one in the toolbar to change it (or run **Project Favicon: Change Icon…** from the command palette):
+At first the icon is in front of the tabs, as a small pinned tab, and in the toolbar at the right of the tabs. Click the one in the toolbar to change it. Wherever it shows, **Project Favicon: Change Icon…** in the command palette (F1) does the same:
 
 - **Found in this project**: the icons it found, the best one first. That's the one it uses until you pick another.
 - **An image…**: a PNG, SVG, ICO, JPG or WebP from anywhere on your computer, up to 3 MB. It keeps a copy, so the original can go.
 - **An emoji…**: search the list, or type or paste any emoji.
 - **The letter**: the project's first letter.
-- **Where to show it…**: in front of the tabs, in the toolbar, or both. This goes for all projects.
+- **Where to show it…**: by the tabs or in the title bar, see below. This goes for all projects.
+- **Size…**: how large it is in the title bar, from 12 to 32 pixels.
 - **No icon in this project**.
 
 Your choice is kept in VS Code itself, so nothing is written in your project.
 
+## In the title bar
+
+Under **Where to show it…** you can also have it:
+
+- **instead of the VS Code logo**,
+- **beside the VS Code logo**, or
+- **beside the project's name**.
+
+VS Code doesn't let an extension put a picture there. So this adds one line to one of VS Code's own files (`workbench.html`), which Microsoft doesn't support. It asks you first, and then:
+
+- Windows may ask for your permission.
+- Each window shows it once that window is loaded again.
+- VS Code says once that its installation "appears to be corrupt". It works as before: click the gear on that message and choose **Don't Show Again**.
+- An update of VS Code takes the line out. You're asked whether to put it back, and until then the icon is in the toolbar.
+
+To undo it, run **Project Favicon: Take the Line Out of VS Code**. Do that before you uninstall the extension, too. This works on Windows and Linux, not on a Mac.
+
 ## Good to know
 
-- VS Code doesn't let an extension change the icon in the title bar, on the taskbar or in Alt+Tab.
+- An extension can't change the icon on the taskbar or in Alt+Tab.
 - Closing the small tab closes it until the window is opened again. To be rid of it, pick **In the toolbar** under **Where to show it…**.
 - Pinned tabs are only as wide as their icon with this extension. To have them wide again, set `workbench.editor.pinnedTabSizing` to `normal` in your settings.
 
@@ -31,10 +49,11 @@ Your choice is kept in VS Code itself, so nothing is written in your project.
 | `find.js` | Which file in a project is its icon: by its name and where it is, or because `package.json` or `manifest.json` says so. |
 | `pictures.js` | Makes one small SVG of whatever the icon is. |
 | `emojis.js` | The emojis in the list. |
+| `titlebar.js` | The title bar: the line in VS Code's file, and the style sheet it loads. |
 
 The toolbar can only show pictures that `package.json` names, so there are 60 buttons there (`projectFavicon.slot1` to `slot60`), each with a file of its own in `slots/`. Every window takes one and only shows that one.
 
-To build it: `npx @vscode/vsce package`. To install the result: `code --install-extension project-favicon-1.0.0.vsix`.
+To build it: `npx @vscode/vsce package`. To install the result: `code --install-extension project-favicon-1.1.0.vsix`.
 
 ## License
 
