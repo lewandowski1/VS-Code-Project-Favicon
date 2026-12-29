@@ -1,0 +1,6 @@
+site/**
+*.vsix
+.git*
+.vscode/**
+slots/**
+store/**
